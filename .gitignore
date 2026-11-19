@@ -1,0 +1,17 @@
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+
+# Video work files (source footage and intermediates stay out of git; dist/media holds the final encodes)
+*.mov
+video-edit/source/
+video-edit/tmp/
+
+# Local secrets, if any are ever added (the site itself needs none)
+.env
+.env.*
