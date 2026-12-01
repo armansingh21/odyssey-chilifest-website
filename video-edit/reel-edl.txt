@@ -1,25 +1,27 @@
-229.0 6.4 open-sea
-4.0 4.5 aerial-ship
-31.9 4.0 horse-sunset
-72.0 4.5 fortress-mist
-86.0 4.5 orange-sail
-60.4 2.2 ship-coast
-153.0 4.0 ship-mist
-157.6 3.4 rock-fog
-126.1 4.3 prow-sunset
-293.1 2.4 boy-sunset
-302.3 2.8 deck-sunset
-189.1 4.2 horse-surf
-172.0 3.5 plain-army
-198.0 3.5 hills-army
-62.8 2.2 burning-coast
-180.0 3.5 troy-gate
-207.5 3.5 city-torches
-162.0 3.5 burning-huts
-238.8 4.0 storm-ship
-147.4 4.0 red-sail
-326.3 4.2 fire-figure
-338.6 4.0 fire-close
-259.6 1.9 horse-statue-sea
-47.6 1.8 crew-shore
-41.0 4.2 ship-dusk
+B 90.3 4.2 .50 orange-sail
+B 114.6 2.1 .55 twin-red-sails
+B 189.1 1.5 .50 riders-charge
+B 190.9 2.0 .69 horse-surf-wide
+B 126.6 2.4 .50 prow-sunset
+B 309.2 1.8 .50 troy-crowd
+B 147.5 2.8 .55 red-sail-sea
+B 203.9 2.2 .75 army-dunes
+B 96.4 1.8 .50 tall-grass
+B 213.96 1.9 .50 beach-charge
+B 302.4 2.5 .48 deck-sunset
+B 36.2 2.1 .55 horse-surf
+B 52.05 1.6 .55 citadel-clouds
+B 293.1 2.3 .45 deck-sparkle
+B 71.6 2.6 .62 citadel-mist
+B 60.4 2.1 .35 ship-coast
+B 29.8 1.7 .75 horse-riders
+T 125.25 1.5 .72 whirlpool
+B 144.2 2.6 .60 cove-march
+B 305.3 2.4 .48 oars
+B 316.85 1.5 .35 green-hills
+B 326.3 2.4 .37 fire-figure
+B 259.6 1.9 .42 horse-dawn
+B 297.7 1.5 .58 wading-home
+B 11.9 1.9 .60 horse-reflection
+B 279.75 1.1 .50 bow-spray
+B 150.0 2.8 .40 red-sail-wide

@@ -1,13 +1,5 @@
 'use strict';
 
-/* --------------------------------------------------------------------------
-   CHECKOUT LINK
-   When sales open, paste the official Posh or Bounce event URL here.
-   Every [data-checkout] button becomes a live link that opens the checkout.
-   Leave it empty while sales are closed.
-   -------------------------------------------------------------------------- */
-const CHECKOUT_URL = '';
-
 /* ---------- Mobile navigation ---------- */
 const header = document.querySelector('.header');
 const menuButton = document.querySelector('.menu-toggle');
@@ -24,26 +16,16 @@ mobileMenu.addEventListener('click', event => { if (event.target.closest('a')) s
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !mobileMenu.hidden) { setMenu(false); menuButton.focus(); }
 });
-window.matchMedia('(min-width: 721px)').addEventListener('change', event => { if (event.matches) setMenu(false); });
+window.matchMedia('(min-width: 761px)').addEventListener('change', event => { if (event.matches) setMenu(false); });
 
 /* ---------- Header becomes solid after leaving the top of the hero ---------- */
 const solidHeader = () => header.classList.toggle('is-solid', window.scrollY > 40);
 solidHeader();
 window.addEventListener('scroll', solidHeader, { passive: true });
 
-/* ---------- Checkout buttons ---------- */
-if (CHECKOUT_URL) {
-  document.querySelectorAll('[data-checkout]').forEach(link => {
-    link.href = CHECKOUT_URL;
-    link.removeAttribute('aria-disabled');
-    link.removeAttribute('role');
-    link.textContent = 'Get tickets';
-  });
-}
-
 /* ---------- Background film ----------
-   - A 91-second highlight reel with the film's soundtrack, looping.
-   - Starts muted (browsers block autoplay with sound). The header SOUND button unmutes it.
+   - A 57-second highlight reel with the film's soundtrack, looping.
+   - Starts muted (browsers block autoplay with sound). The header sound button unmutes it.
    - Picks the best file the screen can show (see pickSources). If playback stalls,
      it drops to the next, lighter file at the same timestamp.
    - Reduced-motion and data-saver visitors keep a still image, and the video never loads.
@@ -64,6 +46,7 @@ async function pickSources() {
   if (window.matchMedia('(orientation: portrait) and (max-width: 1024px)').matches) {
     return [MEDIA.portraitHq, MEDIA.portrait];
   }
+  if (Math.min(screen.width, screen.height) < 600) return [MEDIA.hd];   // phone on its side
   // 4K only helps on screens with more than about 2200 physical pixels across (Retina laptops, 1440p+ monitors).
   const physicalWidth = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1);
   if (physicalWidth < 2200) return [MEDIA.hd];
@@ -99,10 +82,10 @@ let fadeTimer;
 
 function render() {
   filmToggle.setAttribute('aria-pressed', String(userPaused));
-  filmLabel.textContent = userPaused ? 'PLAY FILM' : 'PAUSE FILM';
+  filmLabel.textContent = userPaused ? 'Play film' : 'Pause film';
   soundToggle.setAttribute('aria-pressed', String(soundOn));
   soundToggle.setAttribute('aria-label', soundOn ? 'Turn sound off' : 'Turn sound on');
-  soundLabel.textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
+  soundLabel.textContent = soundOn ? 'Sound on' : 'Sound off';
 }
 
 function sync() {
@@ -203,6 +186,9 @@ if (video && !reduceMotion && !saveData) {
   });
 
   document.addEventListener('visibilitychange', sync);
+  window.addEventListener('pageshow', sync);   // coming back from checkout with the Back button
+  // Low Power Mode blocks autoplay on iPhone. The first tap anywhere is allowed to start the film.
+  document.addEventListener('touchend', () => { if (video.paused) sync(); }, { once: true, passive: true });
 
   const visible = new Set();
   const observer = new IntersectionObserver(entries => {
@@ -216,3 +202,32 @@ if (video && !reduceMotion && !saveData) {
   document.querySelectorAll('.window').forEach(section => observer.observe(section));
   sync();
 }
+
+/* ---------- Photo viewer ---------- */
+const lightbox = document.querySelector('.lightbox');
+const lightboxImage = lightbox.querySelector('img');
+const photos = [...document.querySelectorAll('.tile[data-full]')];
+let photoIndex = 0;
+
+function showPhoto(index) {
+  photoIndex = (index + photos.length) % photos.length;
+  lightboxImage.src = photos[photoIndex].dataset.full;
+  lightboxImage.alt = photos[photoIndex].querySelector('img').alt;
+}
+photos.forEach((tile, index) => tile.addEventListener('click', () => { showPhoto(index); lightbox.showModal(); }));
+lightbox.querySelector('.lb-prev').addEventListener('click', () => showPhoto(photoIndex - 1));
+lightbox.querySelector('.lb-next').addEventListener('click', () => showPhoto(photoIndex + 1));
+lightbox.querySelector('.lb-close').addEventListener('click', () => lightbox.close());
+lightbox.addEventListener('click', event => { if (event.target === lightbox) lightbox.close(); });
+lightbox.addEventListener('keydown', event => {
+  if (event.key === 'ArrowLeft') showPhoto(photoIndex - 1);
+  if (event.key === 'ArrowRight') showPhoto(photoIndex + 1);
+});
+lightbox.addEventListener('close', () => photos[photoIndex].focus());
+let touchX = null;
+lightbox.addEventListener('touchstart', event => { touchX = event.touches.length === 1 ? event.touches[0].clientX : null; }, { passive: true });
+lightbox.addEventListener('touchend', event => {
+  if (touchX === null) return;
+  const moved = event.changedTouches[0].clientX - touchX;
+  if (Math.abs(moved) > 50) showPhoto(photoIndex + (moved < 0 ? 1 : -1));
+}, { passive: true });

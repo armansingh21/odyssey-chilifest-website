@@ -1,24 +1,34 @@
 #!/bin/zsh
-# Rebuilds every background-reel file from the 4K source.
-# Edit reel-edl.txt (source start, duration, label) to change shots; AUDIO_START picks the music section.
-# Usage: ./video-edit/build-reel.sh "/path/to/The Beauty of The Odyssey.mp4"     (takes about 15-20 minutes)
+# Rebuilds every background-reel file from the 4K sources.
+# reel-edl.txt columns: source (B = Beauty compilation, T = trailer), start, duration,
+#   portrait crop centre (0-1 across the frame), label.
+# Usage: ./video-edit/build-reel.sh "/path/to/The Beauty of The Odyssey.mp4" "/path/to/Official Countdown Trailer.mp4"
 set -e
-SRC="$1"; HERE=${0:A:h}; OUT=$HERE/../dist/media
-AUDIO_START=262.0
-LEN=$(awk '{s+=$2}END{print s}' $HERE/reel-edl.txt)
-args=(); fc=""; i=0
-while read t d name; do args+=(-ss $t -t $d -i "$SRC"); fc+="[$i:v]fps=24,setsar=1,format=yuv420p[v$i];"; i=$((i+1)); done < $HERE/reel-edl.txt
-cat_in=""; for j in $(seq 0 $((i-1))); do cat_in+="[v$j]"; done
-fc+="${cat_in}concat=n=$i:v=1:a=0,fade=t=in:st=0:d=1.2,fade=t=out:st=$((LEN-1.4)):d=1.4,split=5[k1][k2][k3][k4][k5];"
-fc+="[k3]crop=1296:2160[port];[k4]scale=1920:1080:flags=lanczos[hd];[k5]crop=1296:2160,scale=648:1080:flags=lanczos[portsm];"
-fc+="[$i:a]afade=t=in:st=0:d=1.5,afade=t=out:st=$((LEN-2.5)):d=2.5,asplit=5[a1][a2][a3][a4][a5]"
-X264="-c:v libx264 -preset slow -tune film -pix_fmt yuv420p -profile:v high"
-ffmpeg -hide_banner -v error -y "${args[@]}" -ss $AUDIO_START -t $LEN -i "$SRC" -filter_complex "$fc" \
-  -map "[k1]" -map "[a1]" -t $LEN -c:v libx265 -preset medium -crf 23 -x265-params "vbv-maxrate=7000:vbv-bufsize=14000:log-level=error" -tag:v hvc1 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart $OUT/odyssey-reel-4k-hevc.mp4 \
-  -map "[k2]" -map "[a2]" -t $LEN -c:v libsvtav1 -preset 6 -crf 32 -g 240 -svtav1-params mbr=6000 -c:a aac -b:a 160k -movflags +faststart $OUT/odyssey-reel-4k-av1.mp4 \
-  -map "[port]" -map "[a3]" -t $LEN ${=X264} -crf 21 -maxrate 5M -bufsize 10M -level 5.1 -c:a aac -b:a 160k -movflags +faststart $OUT/odyssey-reel-portrait-hq.mp4 \
-  -map "[hd]" -map "[a4]" -t $LEN ${=X264} -crf 21 -maxrate 1800k -bufsize 3600k -c:a aac -b:a 128k -movflags +faststart $OUT/odyssey-reel-1080.mp4 \
-  -map "[portsm]" -map "[a5]" -t $LEN ${=X264} -crf 22 -maxrate 1000k -bufsize 2000k -c:a aac -b:a 96k -movflags +faststart $OUT/odyssey-reel-portrait.mp4
-ffmpeg -v error -y -ss 2.6 -i $OUT/odyssey-reel-1080.mp4 -frames:v 1 -q:v 3 $OUT/odyssey-reel-poster.jpg
-ffmpeg -v error -y -ss 21.6 -i $OUT/odyssey-reel-4k-hevc.mp4 -frames:v 1 -vf scale=1920:-2 -q:v 3 $OUT/odyssey-still.jpg
+B="$1"; T="$2"; HERE=${0:A:h}; OUT=$HERE/../dist/media
+AUDIO_START=190.0          # loudest, most driving stretch of the Beauty soundtrack
+TMP=${REEL_TMP:-$(mktemp -d)}; mkdir -p $TMP
+# The sources are graded dim (whites top out around 60%). This lifts them back to daylight.
+GRADE="format=gbrp12le,curves=m='0/0 0.12/0.13 0.4/0.56 0.62/0.86 0.78/0.98 1/1',format=yuv444p12le,eq=saturation=1.28"
+i=0; : > $TMP/land.txt; : > $TMP/port.txt
+while read src t d x name; do
+  n=$(printf %02d $i)
+  if [[ $src == T ]]; then in="$T"; pre="crop=2860:1608,scale=3840:2160:flags=lanczos,"; else in="$B"; pre=""; fi   # the trailer is letterboxed
+  ffmpeg -nostdin -v error -y -ss $t -t $d -i "$in" -an -filter_complex \
+    "[0:v]${pre}setsar=1,setpts=PTS-STARTPTS,fps=24,$GRADE,format=yuv420p10le,split[l][p];[p]crop=1296:2160:min(max(iw*$x-648\,0)\,iw-1296):0[po]" \
+    -map "[l]" -c:v libx264 -preset ultrafast -crf 10 $TMP/l$n.mkv -map "[po]" -c:v libx264 -preset ultrafast -crf 10 $TMP/p$n.mkv
+  echo "file 'l$n.mkv'" >> $TMP/land.txt; echo "file 'p$n.mkv'" >> $TMP/port.txt; i=$((i+1))
+done < $HERE/reel-edl.txt
+for k in land port; do ffmpeg -nostdin -v error -y -f concat -safe 0 -i $TMP/$k.txt -c copy $TMP/$k.mkv; done
+LEN=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $TMP/land.mkv)
+ffmpeg -nostdin -v error -y -ss $AUDIO_START -t $LEN -i "$B" -vn -af "afade=t=in:st=0:d=0.8,afade=t=out:st=$((LEN-1.5)):d=1.5" $TMP/a.wav
+enc() { ffmpeg -nostdin -v error -y -i $TMP/$1.mkv -i $TMP/a.wav -map 0:v -map 1:a -c:a aac -movflags +faststart -sws_dither ed "${@:3}" $TMP/$2.mp4; }
+X264=(-c:v libx264 -preset slow -pix_fmt yuv420p -profile:v high)
+enc land odyssey-reel-1080 -vf scale=1920:1080:flags=lanczos $X264 -crf 21 -maxrate 2800k -bufsize 5600k -b:a 128k
+enc port odyssey-reel-portrait -vf scale=648:1080:flags=lanczos $X264 -crf 22 -maxrate 1300k -bufsize 2600k -b:a 96k
+enc port odyssey-reel-portrait-hq $X264 -crf 21 -maxrate 5M -bufsize 10M -level 5.1 -b:a 160k
+enc land odyssey-reel-4k-hevc -c:v libx265 -preset medium -crf 23 -x265-params "vbv-maxrate=7000:vbv-bufsize=14000:log-level=error" -tag:v hvc1 -pix_fmt yuv420p -b:a 160k
+enc land odyssey-reel-4k-av1 -pix_fmt yuv420p -c:v libsvtav1 -preset 6 -crf 32 -g 240 -svtav1-params mbr=6000 -b:a 160k
+ffmpeg -nostdin -v error -y -i $TMP/odyssey-reel-1080.mp4 -frames:v 1 -q:v 3 $TMP/odyssey-reel-poster.jpg
+ffmpeg -nostdin -v error -y -ss 3.4 -i $TMP/odyssey-reel-4k-hevc.mp4 -frames:v 1 -vf scale=2560:-2 -q:v 3 $TMP/odyssey-still.jpg
+mv $TMP/odyssey-*.(mp4|jpg) $OUT/
 ls -la $OUT
