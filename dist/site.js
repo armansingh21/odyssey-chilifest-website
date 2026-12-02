@@ -78,11 +78,13 @@ const saveData = navigator.connection && navigator.connection.saveData;
 let userPaused = false;
 let soundOn = false;
 let windowVisible = true;
+let blocked = false;   // the browser refused to autoplay (Safari autoplay setting, Low Power Mode)
 let fadeTimer;
 
 function render() {
-  filmToggle.setAttribute('aria-pressed', String(userPaused));
-  filmLabel.textContent = userPaused ? 'Play film' : 'Pause film';
+  const stopped = userPaused || blocked;
+  filmToggle.setAttribute('aria-pressed', String(stopped));
+  filmLabel.textContent = stopped ? 'Play film' : 'Pause film';
   soundToggle.setAttribute('aria-pressed', String(soundOn));
   soundToggle.setAttribute('aria-label', soundOn ? 'Turn sound off' : 'Turn sound on');
   soundLabel.textContent = soundOn ? 'Sound on' : 'Sound off';
@@ -92,9 +94,12 @@ function sync() {
   const shouldPlay = !userPaused && !document.hidden && (windowVisible || soundOn);
   if (!shouldPlay) { video.pause(); return; }
   const attempt = video.play();
-  if (attempt) attempt.catch(() => {
-    // Playback refused (for example, autoplay blocked). Fall back to muted, then the still image.
-    if (soundOn) { soundOn = false; video.muted = true; render(); }
+  if (attempt) attempt.catch(error => {
+    if (error.name !== 'NotAllowedError') return;   // AbortError just means a newer play or pause won
+    // Autoplay refused: show the still image and a Play button. The visitor's first click, tap or key starts it.
+    blocked = true;
+    if (soundOn) { soundOn = false; video.muted = true; }
+    render();
   });
 }
 
@@ -153,6 +158,7 @@ async function startFilm() {
     stallTimer = setTimeout(downgrade, hasPlayed ? 2500 : 4000);
   });
   video.addEventListener('playing', () => {
+    if (blocked) { blocked = false; render(); }
     clearTimeout(stallTimer);
     if (hasPlayed && stallStart) stalledTotal += performance.now() - stallStart;
     stallStart = 0;
@@ -168,7 +174,10 @@ async function startFilm() {
 if (video && !reduceMotion && !saveData) {
   startFilm();
 
-  filmToggle.addEventListener('click', () => { userPaused = !userPaused; render(); sync(); });
+  filmToggle.addEventListener('click', () => {
+    if (blocked && !userPaused) { sync(); return; }   // the button showed Play because autoplay was refused
+    userPaused = !userPaused; render(); sync();
+  });
 
   soundToggle.addEventListener('click', () => {
     soundOn = !soundOn;
@@ -187,8 +196,9 @@ if (video && !reduceMotion && !saveData) {
 
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pageshow', sync);   // coming back from checkout with the Back button
-  // Low Power Mode blocks autoplay on iPhone. The first tap anywhere is allowed to start the film.
-  document.addEventListener('touchend', () => { if (video.paused) sync(); }, { once: true, passive: true });
+  // If autoplay was refused, the first click, tap or key press anywhere starts the film.
+  const retry = () => { if (blocked && !userPaused) sync(); };
+  ['click', 'touchend', 'keydown'].forEach(type => document.addEventListener(type, retry, { capture: true, passive: true }));
 
   const visible = new Set();
   const observer = new IntersectionObserver(entries => {
